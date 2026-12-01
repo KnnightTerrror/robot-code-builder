@@ -4,7 +4,27 @@ Fill in what's on your FRC robot and get WPILib 2026 Java code you can build and
 
 **Open the app: https://knnightterrror.github.io/robot-code-builder/**
 
+**Or download it: [latest release](https://github.com/KnnightTerrror/robot-code-builder/releases/latest)**. The desktop app works without internet, which helps in the pits.
+
 ![The builder: parts on the left, settings in the middle, the generated code on the right](docs/images/builder.png)
+
+## Download the app
+
+Get the file for your computer from the [latest release](https://github.com/KnnightTerrror/robot-code-builder/releases/latest):
+
+| Computer | File | Notes |
+| --- | --- | --- |
+| Windows | `Robot-Code-Builder-Setup-<version>.exe` | Installs it, with a Start menu and desktop shortcut. |
+| Windows | `Robot-Code-Builder-<version>-portable.exe` | Runs without installing, from a USB stick for example. |
+| Mac | `Robot-Code-Builder-<version>-mac.dmg` | Runs on Apple silicon and Intel Macs. Open it and drag the app into Applications. |
+| Linux | `Robot-Code-Builder-<version>.AppImage` | Make it executable (`chmod +x`), then run it. If it doesn't start, install `libfuse2`. |
+
+The app isn't code-signed, so your computer may warn you the first time you open it:
+
+- **Windows** says "Windows protected your PC": press **More info**, then **Run anyway**.
+- **Mac** won't open it the first time: go to **System Settings > Privacy & Security** and press **Open Anyway**. If it says the app is damaged, run `xattr -cr "/Applications/Robot Code Builder.app"` in Terminal.
+
+The desktop app and the website are the same app. Each keeps its own last robot, so use **Save robot file** and **Open robot file** to move a robot between them. To update, download the newest release (Help > Get the newest version).
 
 ## What it makes
 
@@ -50,13 +70,39 @@ The app is plain JavaScript with no dependencies to install. `tools/build.js` pu
 | `src/app.js` | The page: forms, path editor, file import and downloads. |
 | `src/page.html` | Layout and styles. |
 | `docs/index.html` | The built website that GitHub Pages serves. Don't edit it by hand. |
+| `desktop/main.js` | The desktop app (Electron): the window, menu and a self-check (`--smoke-test`). |
+| `build/icon.png` | The app icon. |
 | `tools/` | Build script and tests. |
+| `.github/workflows/app.yml` | Builds the desktop app on GitHub and publishes releases. |
 
 ```bash
 node tools/build.js
 ```
 
 Run `node tools/build.js` after changing anything in `src/`, and commit `docs/index.html` with your change so the website updates.
+
+### The desktop app
+
+The desktop app wraps the same page in [Electron](https://www.electronjs.org/). Its page works offline: `node tools/build.js --desktop` puts the fonts and JSZip inside it. Both come from `npm install`.
+
+```bash
+npm install
+npm run app
+npm run dist
+```
+
+- `npm install` gets Electron, electron-builder, the fonts and JSZip.
+- `npm run app` opens the desktop app from your copy of the code.
+- `npm run dist` makes the installer for your computer in `dist/`.
+
+You don't need to build releases yourself. Every push to `main` builds the app for Windows, Mac and Linux on GitHub and checks that it starts. To publish a release, set the version in `package.json`, then push a matching tag:
+
+```bash
+git tag v1.0.1
+git push origin v1.0.1
+```
+
+GitHub Actions builds the downloads and publishes them on the Releases page.
 
 ### Tests
 
@@ -83,5 +129,7 @@ No Node? WPILib's VS Code can run the scripts: `ELECTRON_RUN_AS_NODE=1 "C:/Users
 ## License
 
 MIT. See [LICENSE](LICENSE).
+
+The desktop app includes the Barlow, Barlow Condensed and JetBrains Mono fonts (SIL Open Font License) and JSZip (MIT). Their licenses ship with the app.
 
 Not affiliated with FIRST, WPI, CTR Electronics, REV Robotics, Limelight or PathPlanner.

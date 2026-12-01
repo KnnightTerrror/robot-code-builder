@@ -1,7 +1,8 @@
 // Builds the app from src/: src/gen.js, src/sim.js and src/app.js go inside src/page.html.
 //   docs/index.html          the website (GitHub Pages serves the docs folder)
 //   robot-code-builder.html  the same page without <html>/<head>, for hosts that add their own
-// Usage: node tools/build.js
+//   desktop/app/index.html   with --desktop: the page for the desktop app, which works offline
+// Usage: node tools/build.js [--desktop]
 'use strict';
 const fs = require('fs');
 const path = require('path');
@@ -52,3 +53,51 @@ fs.writeFileSync(path.join(root, 'docs', 'index.html'), site);
 // No Jekyll on GitHub Pages: the site is one finished page.
 fs.writeFileSync(path.join(root, 'docs', '.nojekyll'), '');
 console.log(`Wrote docs/index.html (${(Buffer.byteLength(site) / 1024).toFixed(1)} KB)`);
+
+if (process.argv.includes('--desktop')) buildDesktop(site);
+
+/**
+ * The page for the desktop app: the website, made to work with no internet. JSZip and the fonts
+ * go inside the page, and a Content Security Policy stops it from loading anything from the
+ * network. The fonts and JSZip come from node_modules, so run `npm install` first.
+ */
+function buildDesktop(page) {
+  const mod = (p) => {
+    const file = path.join(root, 'node_modules', p);
+    if (!fs.existsSync(file)) throw new Error(`node_modules/${p} is missing. Run "npm install" first.`);
+    return file;
+  };
+  const fonts = [
+    ['Barlow Condensed', 'barlow-condensed', [500, 600, 700]],
+    ['Barlow', 'barlow', [400, 500, 600]],
+    ['JetBrains Mono', 'jetbrains-mono', [400, 600]],
+  ];
+  const faces = fonts.flatMap(([family, id, weights]) => weights.map((weight) => {
+    const data = fs.readFileSync(mod(`@fontsource/${id}/files/${id}-latin-${weight}-normal.woff2`)).toString('base64');
+    return `@font-face{font-family:"${family}";font-style:normal;font-weight:${weight};font-display:swap;` +
+      `src:url(data:font/woff2;base64,${data}) format("woff2")}`;
+  }));
+  const jszip = fs.readFileSync(mod('jszip/dist/jszip.min.js'), 'utf8').replace(/<\/script/gi, '<\\/script');
+
+  let out = page;
+  const fontLinks = out.match(/<link[^>]*fonts\.(googleapis|gstatic)\.com[^>]*>\n?/g) || [];
+  if (fontLinks.length !== 3) throw new Error(`Expected 3 Google Fonts tags in the page, found ${fontLinks.length}.`);
+  out = out.replace(fontLinks[0], () => `<style>\n${faces.join('\n')}\n</style>\n`);
+  fontLinks.slice(1).forEach((tag) => { out = out.replace(tag, () => ''); });
+  const zipTag = /<script src="https:\/\/cdnjs\.cloudflare\.com\/ajax\/libs\/jszip\/[^"]+"><\/script>/;
+  if (!zipTag.test(out)) throw new Error('Could not find the JSZip script tag in the page.');
+  out = out.replace(zipTag, () => `<script>\n${jszip}\n</script>`);
+  const csp = "default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; font-src data:; " +
+    "img-src data: blob:; connect-src 'none'; base-uri 'none'; form-action 'none'";
+  out = out.replace('<meta charset="utf-8">', () => `<meta charset="utf-8">\n<meta http-equiv="Content-Security-Policy" content="${csp}">`);
+  if (/<(script|link)[^>]+(src|href)="https?:/i.test(out)) throw new Error('The desktop page still loads something from the internet.');
+
+  const dir = path.join(root, 'desktop', 'app');
+  fs.mkdirSync(path.join(dir, 'licenses'), { recursive: true });
+  fs.writeFileSync(path.join(dir, 'index.html'), out);
+  fs.copyFileSync(path.join(root, 'build', 'icon.png'), path.join(dir, 'icon.png'));
+  // The fonts (SIL Open Font License) and JSZip (MIT) ship with their licenses.
+  fonts.forEach(([, id]) => fs.copyFileSync(mod(`@fontsource/${id}/LICENSE`), path.join(dir, 'licenses', `${id}-font-OFL.txt`)));
+  fs.copyFileSync(mod('jszip/LICENSE.markdown'), path.join(dir, 'licenses', 'jszip-LICENSE.md'));
+  console.log(`Wrote desktop/app/index.html (${(Buffer.byteLength(out) / 1024).toFixed(1)} KB, works offline)`);
+}

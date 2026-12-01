@@ -1,11 +1,69 @@
 {
   "name": "robot-code-builder",
+  "productName": "Robot Code Builder",
   "version": "1.0.0",
   "private": true,
-  "description": "Fill in what is on your FRC robot and get WPILib 2026 Java code, with a simulator that runs in the browser.",
+  "description": "Fill in what is on your FRC robot and get WPILib 2026 Java code, with a simulator that runs on your computer.",
+  "author": "KnnightTerrror",
   "license": "MIT",
+  "homepage": "https://knnightterrror.github.io/robot-code-builder/",
+  "repository": "github:KnnightTerrror/robot-code-builder",
+  "main": "desktop/main.js",
   "scripts": {
     "build": "node tools/build.js",
-    "test": "node tools/test.js out && node tools/simtest.js"
+    "test": "node tools/test.js out && node tools/simtest.js",
+    "app": "node tools/build.js --desktop && electron .",
+    "dist": "node tools/build.js --desktop && electron-builder --publish never"
+  },
+  "devDependencies": {
+    "@fontsource/barlow": "5.3.0",
+    "@fontsource/barlow-condensed": "5.3.0",
+    "@fontsource/jetbrains-mono": "5.3.0",
+    "electron": "45.5.0",
+    "electron-builder": "26.18.0",
+    "jszip": "3.10.1"
+  },
+  "build": {
+    "appId": "io.github.knnightterrror.robotcodebuilder",
+    "productName": "Robot Code Builder",
+    "copyright": "Copyright © 2026 KnnightTerrror",
+    "directories": {
+      "output": "dist",
+      "buildResources": "build"
+    },
+    "files": [
+      "desktop/**/*",
+      "package.json"
+    ],
+    "win": {
+      "target": ["nsis", "portable"],
+      "icon": "build/icon.png"
+    },
+    "nsis": {
+      "artifactName": "Robot-Code-Builder-Setup-${version}.${ext}",
+      "oneClick": true,
+      "perMachine": false,
+      "createDesktopShortcut": true,
+      "shortcutName": "Robot Code Builder"
+    },
+    "portable": {
+      "artifactName": "Robot-Code-Builder-${version}-portable.${ext}"
+    },
+    "mac": {
+      "target": "dmg",
+      "category": "public.app-category.developer-tools",
+      "icon": "build/icon.png",
+      "identity": "-",
+      "hardenedRuntime": false
+    },
+    "dmg": {
+      "artifactName": "Robot-Code-Builder-${version}-mac.${ext}"
+    },
+    "linux": {
+      "target": "AppImage",
+      "category": "Development",
+      "icon": "build/icon.png",
+      "artifactName": "Robot-Code-Builder-${version}.${ext}"
+    }
   }
 }

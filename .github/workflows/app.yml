@@ -1,0 +1,126 @@
+# Builds the desktop app for Windows, Mac and Linux, checks that it starts and works, and
+# publishes a GitHub Release with the downloads when a version tag (like v1.0.0) is pushed.
+name: Desktop app
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build (${{ matrix.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Windows
+            os: windows-latest
+            target: --win nsis portable --x64
+          - name: Mac
+            os: macos-latest
+            target: --mac dmg --universal
+          - name: Linux
+            os: ubuntu-latest
+            target: --linux AppImage --x64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install the build tools
+        run: npm install --no-audit --no-fund
+
+      - name: Build the app page
+        run: node tools/build.js --desktop
+
+      - name: Check docs/index.html was rebuilt after the last change to src
+        if: runner.os == 'Linux'
+        run: git diff --exit-code -- docs/index.html
+
+      - name: Simulator checks
+        run: node tools/simtest.js
+
+      - name: Start the app and check it works
+        if: runner.os == 'Linux'
+        run: xvfb-run -a npx electron . --no-sandbox --smoke-test
+
+      - name: Start the app and check it works
+        if: runner.os != 'Linux'
+        run: npx electron . --smoke-test
+
+      - name: Package
+        run: npx electron-builder ${{ matrix.target }} --publish never
+        env:
+          CSC_IDENTITY_AUTO_DISCOVERY: false
+
+      - name: Start the packaged app and check it works (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $exe = Join-Path $PWD 'dist\win-unpacked\Robot Code Builder.exe'
+          $out = Join-Path $PWD 'smoke.json'
+          $p = Start-Process -FilePath $exe -ArgumentList '--smoke-test', "--smoke-out=$out" -Wait -PassThru
+          Get-Content $out
+          exit $p.ExitCode
+
+      # electron-builder doesn't sign pull request builds, so only signed builds get this check.
+      - name: Start the packaged app and check it works (Mac)
+        if: runner.os == 'macOS' && github.event_name != 'pull_request'
+        run: |
+          app=$(ls -d dist/mac*/*.app | head -n 1)
+          lipo -archs "$app/Contents/MacOS/Robot Code Builder"
+          codesign --verify --deep --strict --verbose=2 "$app"
+          "$app/Contents/MacOS/Robot Code Builder" --smoke-test
+
+      - name: Start the packaged app and check it works (Linux)
+        if: runner.os == 'Linux'
+        run: APPIMAGE_EXTRACT_AND_RUN=1 xvfb-run -a dist/*.AppImage --no-sandbox --smoke-test
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Robot-Code-Builder-${{ matrix.name }}
+          path: |
+            dist/*.exe
+            dist/*.dmg
+            dist/*.AppImage
+          if-no-files-found: error
+
+  release:
+    name: Publish the release
+    needs: build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - uses: softprops/action-gh-release@v2
+        with:
+          name: Robot Code Builder ${{ github.ref_name }}
+          files: dist/*
+          body: |
+            Download the app for your computer from the list below. It works without internet, and your robot stays on your computer.
+
+            - **Windows:** `Robot-Code-Builder-Setup-….exe` installs it, with a Start menu and desktop shortcut. `Robot-Code-Builder-…-portable.exe` runs without installing, from a USB stick for example.
+            - **Mac:** `Robot-Code-Builder-…-mac.dmg` runs on Apple silicon and Intel Macs. Open it and drag the app into Applications.
+            - **Linux:** `Robot-Code-Builder-….AppImage`. Make it executable (`chmod +x`), then run it. If it doesn't start, install `libfuse2`.
+
+            The app isn't code-signed, so your computer may warn you the first time:
+
+            - **Windows** says "Windows protected your PC": press **More info**, then **Run anyway**.
+            - **Mac** won't open it the first time: go to **System Settings > Privacy & Security** and press **Open Anyway**. If it says the app is damaged, run `xattr -cr "/Applications/Robot Code Builder.app"` in Terminal.
+
+            Rather use a browser? The same app is at https://knnightterrror.github.io/robot-code-builder/

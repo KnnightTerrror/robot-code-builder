@@ -1,0 +1,4 @@
+# Keep LF line endings everywhere, so the website and app build the same on every computer.
+* text=auto eol=lf
+*.png binary
+*.woff2 binary

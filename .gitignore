@@ -2,6 +2,11 @@
 robot-code-builder.html
 .preview/
 
+# Desktop app: build tools, the offline page (node tools/build.js --desktop) and the installers
+node_modules/
+desktop/app/
+dist/
+
 # Test output (tools/test.js out, tools/pathcheck.sh out work)
 out/
 work/
@@ -11,6 +16,5 @@ work/
 .claude/
 .vscode/
 .idea/
-node_modules/
 .DS_Store
 Thumbs.db
